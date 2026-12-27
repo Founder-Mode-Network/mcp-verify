@@ -1,0 +1,38 @@
+name: Daily MCP Verified Benchmark
+
+# Security: NEVER trigger on pull_request or pull_request_target so untrusted fork code
+# can never access the Cloudflare Pages deploy token.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-mcp-verify
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck && bun test
+      - name: Run live verification batch
+        run: bun run verify --concurrency=16 --retry-delay=60
+      - name: Build static artifacts (results.json, llms.txt, _headers)
+        run: bun run build-site
+      - name: Deploy static output to Cloudflare Pages (hard $0 Free tier)
+        if: ${{ vars.CF_PAGES_PROJECT != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT }}
