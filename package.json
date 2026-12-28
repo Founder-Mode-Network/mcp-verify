@@ -10,6 +10,7 @@
     "curate": "bun run src/curate.ts",
     "verify": "bun run src/cli.ts verify",
     "verify-url": "bun run src/cli.ts verify-url",
+    "build-data": "bun run src/build-data.ts",
     "build-site": "bun run src/build-site.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"

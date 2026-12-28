@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify-and-deploy-pages:
+  verify-and-publish-data:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,12 +27,12 @@ jobs:
       - run: bun run typecheck && bun test
       - name: Run live verification batch
         run: bun run verify --concurrency=16 --retry-delay=60
-      - name: Build static artifacts (results.json, llms.txt, _headers)
-        run: bun run build-site
-      - name: Deploy static output to Cloudflare Pages (hard $0 Free tier)
+      - name: Build data-only non-indexed payload (results.json, llms.txt, robots.txt Disallow, X-Robots-Tag noindex)
+        run: bun run build-data
+      - name: Publish JSON data feed to Cloudflare Pages (hard $0 Free tier, zero HTML pages)
         if: ${{ vars.CF_PAGES_PROJECT != '' }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT }}
+          command: pages deploy dist-data --project-name=${{ vars.CF_PAGES_PROJECT }}
