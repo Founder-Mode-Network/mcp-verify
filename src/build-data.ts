@@ -72,6 +72,7 @@ function main() {
   copyFileSync(resultsPath, join(outDir, "data", "results.json"));
   writeFileSync(join(outDir, "llms.txt"), buildLlmsTxt(report), "utf8");
   writeFileSync(join(outDir, "robots.txt"), "User-agent: *\nDisallow: /\n", "utf8");
+  writeFileSync(join(outDir, "_redirects"), "/ https://foundermode.network/mcp 302\n", "utf8");
   writeFileSync(
     join(outDir, "_headers"),
     `/*
@@ -81,13 +82,11 @@ function main() {
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
   Content-Type: application/json; charset=utf-8
-  X-Robots-Tag: noindex, nofollow, noarchive
 
 /llms.txt
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
   Content-Type: text/plain; charset=utf-8
-  X-Robots-Tag: noindex, nofollow, noarchive
 `,
     "utf8",
   );
