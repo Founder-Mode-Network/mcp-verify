@@ -1,6 +1,6 @@
 {
   "name": "@foundermode/mcp-verify",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "MCP Verified — Deterministic MCP Server Compatibility, OAuth 2.1 RFC 9728, Latency, Token-Bloat & Security Harness & Leaderboard by FounderMode",
   "type": "module",
   "bin": {
@@ -10,9 +10,11 @@
     "curate": "bun run src/curate.ts",
     "verify": "bun run src/cli.ts verify",
     "verify-url": "bun run src/cli.ts verify-url",
+    "stage-sync": "bun run src/cli.ts stage-sync",
+    "sync-community": "bun run src/cli.ts sync-community",
     "build-data": "bun run src/build-data.ts",
     "build-site": "bun run src/build-site.ts",
-    "test": "bun test",
+    "test": "bun test tests/",
     "typecheck": "bunx tsc --noEmit"
   },
   "keywords": [
@@ -29,5 +31,8 @@
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "tldts": "^7.6.10"
   }
 }

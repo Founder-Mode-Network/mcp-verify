@@ -193,6 +193,7 @@ beforeAll(() => {
               result: {
                 supportedVersions: ["2026-07-28"],
                 capabilities: { tools: {} },
+                serverInfo: { name: "apify-mock", version: "1.0.0" },
               },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },

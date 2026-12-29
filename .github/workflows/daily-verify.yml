@@ -1,7 +1,19 @@
 name: Daily MCP Verified Benchmark
 
-# Security: NEVER trigger on pull_request or pull_request_target so untrusted fork code
-# can never access the Cloudflare Pages deploy token.
+# Security:
+# - NEVER trigger on pull_request or pull_request_target so fork code cannot access secrets.
+# - Strict least-privilege 3-job split:
+#   0. `reconcile` (write-only `COMMUNITY_SYNC_TOKEN`, NO deploy token):
+#      before probing the next batch, checks the live published Pages `index.json` and durably commits
+#      any prior generation whose post-deploy acknowledgement failed.
+#   1. `probe` (unprivileged, `COMMUNITY_READ_TOKEN` ONLY, zero deploy/write-to-community_servers secrets):
+#      runs pinned-IP Node/Bun probe with per-hop opt-out enforcement, refreshes the blocklist pre-publish,
+#      builds allowlisted split Pages payload (`index.json`, `servers/<slug>.json`, `llms.txt`), stages
+#      opaque outcomes straight into D1 `staged_sync_batches` over HTTPS (ZERO pending IDs in public
+#      artifacts or `GITHUB_OUTPUT`/`env`), and uploads ONLY sanitized public `dist-data/`.
+#   2. `publish` (privileged, `CLOUDFLARE_API_TOKEN` + `COMMUNITY_SYNC_TOKEN`):
+#      deploys to Cloudflare Pages Free, verifies live HTTP 200 matching public `generation_id`, and calls
+#      atomic idempotent `POST /internal/commit-sync`.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -15,24 +27,96 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify-and-publish-data:
+  reconcile:
+    if: ${{ vars.CF_PAGES_PROJECT != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.3.10"
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck && bun test
-      - name: Run live verification batch
+      - name: Reconcile any unacknowledged live Pages generation before probing next batch
+        env:
+          PAGES_INDEX_URL: https://${{ vars.CF_PAGES_PROJECT }}.pages.dev/data/index.json
+          COMMUNITY_SYNC_URL: ${{ vars.COMMUNITY_SYNC_URL }}
+          COMMUNITY_SYNC_TOKEN: ${{ secrets.COMMUNITY_SYNC_TOKEN }}
+          REQUIRE_COMMUNITY_SYNC: "1"
+        run: bun run sync-community -- --reconcile-live
+
+  probe:
+    needs: reconcile
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      generation_id: ${{ steps.verify.outputs.generation_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck && bun run test
+      - id: verify
+        name: Run live pinned-IP verification batch (curated + community >=6h dwell)
+        env:
+          COMMUNITY_FEED_URL: ${{ vars.COMMUNITY_FEED_URL }}
+          COMMUNITY_READ_TOKEN: ${{ secrets.COMMUNITY_READ_TOKEN }}
+          REQUIRE_COMMUNITY_FEED: ${{ vars.CF_PAGES_PROJECT != '' && '1' || '0' }}
         run: bun run verify --concurrency=16 --retry-delay=60
-      - name: Build data-only non-indexed payload (results.json, llms.txt, robots.txt Disallow, X-Robots-Tag noindex)
-        run: bun run build-data
-      - name: Publish JSON data feed to Cloudflare Pages (hard $0 Free tier, zero HTML pages)
-        if: ${{ vars.CF_PAGES_PROJECT != '' }}
+      - name: Build allowlisted split non-indexed payload (refreshing blocklist pre-publish)
+        env:
+          COMMUNITY_FEED_URL: ${{ vars.COMMUNITY_FEED_URL }}
+          COMMUNITY_READ_TOKEN: ${{ secrets.COMMUNITY_READ_TOKEN }}
+          REQUIRE_COMMUNITY_FEED: ${{ vars.CF_PAGES_PROJECT != '' && '1' || '0' }}
+        run: bun run build-data -- --refresh-blocklist
+      - name: Stage opaque sync outcomes directly to Worker D1 (zero CI artifact/env exposure)
+        env:
+          COMMUNITY_FEED_URL: ${{ vars.COMMUNITY_FEED_URL }}
+          COMMUNITY_READ_TOKEN: ${{ secrets.COMMUNITY_READ_TOKEN }}
+          REQUIRE_COMMUNITY_FEED: ${{ vars.CF_PAGES_PROJECT != '' && '1' || '0' }}
+        run: bun run stage-sync
+      - name: Upload ONLY sanitized public Pages output
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-verified-dist-data
+          path: dist-data/
+          retention-days: 3
+
+  publish:
+    needs: probe
+    if: ${{ vars.CF_PAGES_PROJECT != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp-verified-dist-data
+          path: dist-data
+      - name: Publish sanitized split JSON feed to Cloudflare Pages (hard $0 Free tier)
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist-data --project-name=${{ vars.CF_PAGES_PROJECT }}
+      - name: Confirm live generationId on Pages and commit staged D1 community sync
+        env:
+          PAGES_INDEX_URL: https://${{ vars.CF_PAGES_PROJECT }}.pages.dev/data/index.json
+          COMMUNITY_SYNC_URL: ${{ vars.COMMUNITY_SYNC_URL }}
+          COMMUNITY_SYNC_TOKEN: ${{ secrets.COMMUNITY_SYNC_TOKEN }}
+          GENERATION_ID: ${{ needs.probe.outputs.generation_id }}
+          REQUIRE_COMMUNITY_SYNC: "1"
+        run: bun run sync-community

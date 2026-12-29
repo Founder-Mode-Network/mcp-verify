@@ -3,5 +3,9 @@ dist/
 dist-data/
 .env
 .env.*
-.DS_Store
 *.log
+.DS_Store
+data/community-sync.json
+data/community-url-map.json
+worker/.cloudflare/
+worker/node_modules/

@@ -2,6 +2,14 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
+import type {
+  HttpTransport,
+  HttpTransportRequestOptions,
+  HttpTransportResponse,
+} from "../packages/core/src/types.ts";
+import { isPrivateIp, validatePublicUrl } from "../packages/core/src/url-policy.ts";
+
+export { isPrivateIp };
 
 export interface KeepAlivePool {
   httpAgent: http.Agent;
@@ -22,102 +30,40 @@ export function createKeepAlivePool(): KeepAlivePool {
   };
 }
 
-export interface SafeHttpRequestOptions {
-  method: "GET" | "POST";
-  headers?: Record<string, string>;
-  body?: string;
-  timeoutMs: number;
-  maxBytes: number;
-  maxRedirects?: number;
-  allowLocal?: boolean;
+export interface SafeHttpRequestOptions extends HttpTransportRequestOptions {
   /** Optional per-probe keep-alive pool to reuse TLS/TCP connections across latency samples */
   keepAlivePool?: KeepAlivePool;
-  /** Optional early-stop predicate for streaming/SSE responses */
-  stopWhen?: (accumulatedText: string, contentType: string | null) => boolean;
+  /** Optional opt-out / abuse blocklist predicate checked on EVERY hop and redirect */
+  isBlockedDestination?: (url: string, hostname: string) => boolean;
 }
 
-export interface SafeHttpResponse {
-  status: number;
-  finalUrl: string;
-  headers: Record<string, string>;
-  bodyText: string;
-  bytesRead: number;
-  truncated: boolean;
-  elapsedMs: number;
-  redirectCount: number;
-}
-
-function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split(".").map((n) => Number(n));
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
-    return true;
-  }
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true; // link-local & cloud metadata
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT RFC 6598
-  if (a === 192 && b === 0 && parts[2] === 0) return true;
-  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
-  if (a >= 224) return true; // multicast & reserved
-  return false;
-}
-
-export function isPrivateIp(rawIp: string): boolean {
-  const ip = rawIp.trim().toLowerCase();
-  if (!ip) return true;
-
-  if (ip.startsWith("::ffff:")) {
-    const rest = ip.slice("::ffff:".length);
-    if (rest.includes(".")) return isPrivateIpv4(rest);
-    const hexParts = rest.split(":");
-    if (hexParts.length === 2) {
-      const hi = parseInt(hexParts[0], 16);
-      const lo = parseInt(hexParts[1], 16);
-      if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
-        const v4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-        return isPrivateIpv4(v4);
-      }
-    }
-    return true;
-  }
-
-  const ver = isIP(ip);
-  if (ver === 4) return isPrivateIpv4(ip);
-  if (ver === 6) {
-    if (
-      ip === "::" ||
-      ip === "::1" ||
-      ip === "0:0:0:0:0:0:0:1" ||
-      ip === "0:0:0:0:0:0:0:0" ||
-      ip.startsWith("fc") ||
-      ip.startsWith("fd") ||
-      ip.startsWith("fe8") ||
-      ip.startsWith("fe9") ||
-      ip.startsWith("fea") ||
-      ip.startsWith("feb") ||
-      ip.startsWith("ff")
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  return true;
-}
+export type SafeHttpResponse = HttpTransportResponse;
 
 export async function resolveAndValidateHost(
   urlStr: string,
   allowLocal: boolean,
+  strictPublicPolicy = false,
+  timeoutMs = 5_000,
 ): Promise<{ url: URL; address: string; family: 4 | 6 }> {
-  const u = new URL(urlStr);
-  if (u.protocol !== "https:" && u.protocol !== "http:") {
-    throw new Error(`Unsupported protocol: ${u.protocol}`);
+  let u: URL;
+  if (strictPublicPolicy && !allowLocal) {
+    const check = validatePublicUrl(urlStr, { allowQuery: false });
+    if (!check.ok) {
+      throw new Error(check.message);
+    }
+    u = check.url;
+  } else {
+    u = new URL(urlStr);
+    if (u.protocol !== "https:" && u.protocol !== "http:") {
+      throw new Error(`Unsupported protocol: ${u.protocol}`);
+    }
   }
 
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!allowLocal && (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal"))) {
+  if (
+    !allowLocal &&
+    (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal"))
+  ) {
     throw new Error(`Blocked local hostname: ${host}`);
   }
 
@@ -129,7 +75,15 @@ export async function resolveAndValidateHost(
     return { url: u, address: host, family: ipVer };
   }
 
-  const records = await lookup(host, { all: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const records = await Promise.race([
+    lookup(host, { all: true }),
+    new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`DNS lookup timed out for ${host}`)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
   if (!records || records.length === 0) {
     throw new Error(`DNS lookup returned no addresses for ${host}`);
   }
@@ -162,6 +116,7 @@ function singlePinnedRequest(
     maxBytes: number;
     keepAlivePool?: KeepAlivePool;
     stopWhen?: (accumulatedText: string, contentType: string | null) => boolean;
+    stopWhenLine?: (line: string, contentType: string | null) => boolean;
   },
 ): Promise<{
   status: number;
@@ -223,7 +178,10 @@ function singlePinnedRequest(
         method: opts.method,
         headers: reqHeaders,
         agent,
-        lookup: pinnedLookup as unknown as typeof http.request extends (o: infer O, ...a: never[]) => unknown
+        lookup: pinnedLookup as unknown as typeof http.request extends (
+          o: infer O,
+          ...a: never[]
+        ) => unknown
           ? O extends { lookup?: infer L }
             ? L
             : never
@@ -239,7 +197,7 @@ function singlePinnedRequest(
         }
 
         if (status >= 300 && status < 400 && headers.location) {
-          res.resume();
+          res.destroy();
           finish(() =>
             resolve({ status, headers, bodyText: "", bytesRead: 0, truncated: false }),
           );
@@ -251,6 +209,7 @@ function singlePinnedRequest(
         let bytesRead = 0;
         let truncated = false;
         let accumulated = "";
+        let sseCarryParts: string[] = [];
 
         res.on("data", (chunk: Buffer) => {
           if (settled) return;
@@ -289,7 +248,50 @@ function singlePinnedRequest(
             return;
           }
 
-          if (opts.stopWhen) {
+          if (opts.stopWhenLine) {
+            const chunkText = slice.toString("utf8");
+            if (chunkText.indexOf("\n") === -1) {
+              sseCarryParts.push(chunkText);
+            } else {
+              const chunkLines = chunkText.split(/\r?\n/);
+              const firstLine =
+                sseCarryParts.length > 0
+                  ? sseCarryParts.join("") + chunkLines[0]
+                  : chunkLines[0];
+              sseCarryParts = [];
+              const tail = chunkLines[chunkLines.length - 1];
+              if (tail) sseCarryParts.push(tail);
+
+              if (opts.stopWhenLine(firstLine.replace(/\r$/, ""), contentType)) {
+                res.destroy();
+                finish(() =>
+                  resolve({
+                    status,
+                    headers,
+                    bodyText: Buffer.concat(chunks).toString("utf8"),
+                    bytesRead,
+                    truncated: false,
+                  }),
+                );
+                return;
+              }
+              for (let li = 1; li < chunkLines.length - 1; li++) {
+                if (opts.stopWhenLine(chunkLines[li], contentType)) {
+                  res.destroy();
+                  finish(() =>
+                    resolve({
+                      status,
+                      headers,
+                      bodyText: Buffer.concat(chunks).toString("utf8"),
+                      bytesRead,
+                      truncated: false,
+                    }),
+                  );
+                  return;
+                }
+              }
+            }
+          } else if (opts.stopWhen) {
             accumulated += slice.toString("utf8");
             if (opts.stopWhen(accumulated, contentType)) {
               res.destroy();
@@ -311,7 +313,7 @@ function singlePinnedRequest(
             resolve({
               status,
               headers,
-              bodyText: opts.stopWhen ? accumulated : Buffer.concat(chunks).toString("utf8"),
+              bodyText: opts.stopWhen && !opts.stopWhenLine ? accumulated : Buffer.concat(chunks).toString("utf8"),
               bytesRead,
               truncated,
             }),
@@ -339,20 +341,32 @@ function singlePinnedRequest(
   });
 }
 
+function stripCrossOriginHeaders(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    const low = k.toLowerCase();
+    if (low === "authorization" || low === "cookie" || low === "mcp-session-id") continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 /**
  * SSRF-hardened HTTP(S) client:
  * - Resolves DNS once per hop and pins the exact validated IP on the socket (prevents DNS rebinding)
  * - Optional keepAlivePool reuses an established pinned TCP/TLS socket across sequential samples
- * - Manually follows up to maxRedirects (default 5), validating EVERY redirect hop against private IPs
- * - Disables compressed responses (Accept-Encoding: identity) to prevent gzip bombs
- * - Strictly enforces maxBytes while streaming (destroys stream on overflow)
+ * - Manually follows up to maxRedirects, validating EVERY redirect hop against private IPs & policy
+ * - Rejects cross-origin POST redirects when requested and strips sensitive headers across origins
+ * - Disables compressed responses (Accept-Encoding: identity) and enforces streaming maxBytes
  */
 export async function safeHttpRequest(
   initialUrl: string,
   options: SafeHttpRequestOptions,
 ): Promise<SafeHttpResponse> {
   const allowLocal = options.allowLocal ?? false;
-  const maxRedirects = options.maxRedirects ?? 5;
+  const maxRedirects = options.maxRedirects ?? 3;
+  const strictPublicPolicy = options.strictPublicPolicy ?? false;
+  const rejectCrossOriginPostRedirects = options.rejectCrossOriginPostRedirects ?? false;
   const deadline = Date.now() + options.timeoutMs;
   const t0 = performance.now();
 
@@ -362,21 +376,46 @@ export async function safeHttpRequest(
   let headers = { ...(options.headers ?? {}) };
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const remainingMs = Math.max(250, deadline - Date.now());
-    if (Date.now() >= deadline) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
       throw new Error(`Request timed out after ${options.timeoutMs}ms`);
     }
 
-    const { url, address, family } = await resolveAndValidateHost(currentUrl, allowLocal);
+    const { url, address, family } = await resolveAndValidateHost(
+      currentUrl,
+      allowLocal,
+      strictPublicPolicy,
+      remainingMs,
+    );
+
+    if (options.isBlockedDestination && options.isBlockedDestination(url.href, url.hostname.toLowerCase())) {
+      throw new Error(`Blocked opted-out destination: ${url.hostname.toLowerCase()}`);
+    }
+
+    if (options.originBudget) {
+      const hopOrigin = url.origin;
+      if (!options.originBudget.origins.has(hopOrigin)) {
+        if (options.originBudget.origins.size >= options.originBudget.maxOrigins) {
+          throw new Error(`OAuth origin budget exceeded (${options.originBudget.maxOrigins})`);
+        }
+        options.originBudget.origins.add(hopOrigin);
+      }
+    }
+
+    const reqRemaining = deadline - Date.now();
+    if (reqRemaining <= 0) {
+      throw new Error(`Request timed out after ${options.timeoutMs}ms`);
+    }
 
     const resp = await singlePinnedRequest(url, address, family, {
       method,
       headers,
       body,
-      timeoutMs: remainingMs,
+      timeoutMs: reqRemaining,
       maxBytes: options.maxBytes,
       keepAlivePool: options.keepAlivePool,
       stopWhen: options.stopWhen,
+      stopWhenLine: options.stopWhenLine,
     });
 
     const loc = resp.headers.location;
@@ -384,14 +423,24 @@ export async function safeHttpRequest(
       if (hop === maxRedirects) {
         throw new Error(`Exceeded maximum redirects (${maxRedirects})`);
       }
-      const nextUrl = new URL(loc, url).toString();
-      if (resp.status === 303 || ((resp.status === 301 || resp.status === 302) && method === "POST")) {
+      const nextParsed = new URL(loc, url);
+      const crossOrigin = nextParsed.origin !== url.origin;
+      if (crossOrigin && method === "POST" && rejectCrossOriginPostRedirects) {
+        throw new Error(`Blocked cross-origin POST redirect from ${url.origin} to ${nextParsed.origin}`);
+      }
+      if (crossOrigin) {
+        headers = stripCrossOriginHeaders(headers);
+      }
+      if (
+        resp.status === 303 ||
+        ((resp.status === 301 || resp.status === 302) && method === "POST")
+      ) {
         method = "GET";
         body = undefined;
         delete headers["Content-Type"];
         delete headers["content-type"];
       }
-      currentUrl = nextUrl;
+      currentUrl = nextParsed.toString();
       continue;
     }
 
@@ -402,10 +451,28 @@ export async function safeHttpRequest(
       bodyText: resp.bodyText,
       bytesRead: resp.bytesRead,
       truncated: resp.truncated,
-      elapsedMs: performance.now() - t0,
+      elapsedMs: Math.round(performance.now() - t0),
       redirectCount: hop,
     };
   }
 
   throw new Error(`Exceeded maximum redirects (${maxRedirects})`);
+}
+
+export function createNodeHttpTransport(opts?: {
+  isBlockedDestination?: (url: string, hostname: string) => boolean;
+}): HttpTransport {
+  const pool = createKeepAlivePool();
+  return {
+    request(url, reqOpts) {
+      return safeHttpRequest(url, {
+        ...reqOpts,
+        keepAlivePool: pool,
+        isBlockedDestination: opts?.isBlockedDestination,
+      });
+    },
+    destroy() {
+      pool.destroy();
+    },
+  };
 }
