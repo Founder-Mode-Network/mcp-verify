@@ -322,7 +322,7 @@ export async function buildDataPayload(
 
   writeFileSync(join(outDir, "llms.txt"), buildLlmsTxt(indexFile), "utf8");
   writeFileSync(join(outDir, "robots.txt"), "User-agent: *\nDisallow: /\n", "utf8");
-  writeFileSync(join(outDir, "_redirects"), "/ https://foundermode.network/mcp 302\n", "utf8");
+  writeFileSync(join(outDir, "_redirects"), "/ https://foundermode.network/mcp-verified 301\n", "utf8");
   writeFileSync(
     join(outDir, "_headers"),
     `/*
