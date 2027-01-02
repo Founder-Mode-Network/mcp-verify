@@ -1,13 +1,6 @@
-import {
-  DAILY_NODE_BUDGET,
-  parseWwwAuthenticate,
-  probeServerCore,
-  USER_AGENT,
-} from "../packages/core/src/probe-core.ts";
+import { DAILY_NODE_BUDGET, probeServerCore } from "../packages/core/src/probe-core.ts";
 import type { CorpusServer, VerificationResult } from "../packages/core/src/types.ts";
 import { createNodeHttpTransport } from "./safe-http.ts";
-
-export { parseWwwAuthenticate, USER_AGENT };
 
 export interface ProbeOptions {
   timeoutMs?: number;

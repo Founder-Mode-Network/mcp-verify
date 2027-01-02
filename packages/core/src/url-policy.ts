@@ -287,3 +287,28 @@ export function makeSafeSlug(hostname: string, path: string, suffixHex?: string)
   }
   return suffixHex ? `${base}-${suffixHex.slice(0, 6)}` : base;
 }
+
+export function normalizeHost(h: string): string {
+  return h.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+}
+
+export function isUrlBlocked(
+  url: string,
+  blockedUrls: ReadonlySet<string>,
+  blockedHosts: ReadonlySet<string>,
+): boolean {
+  if (blockedUrls.has(url)) return true;
+  try {
+    const parsed = new URL(url);
+    const host = normalizeHost(parsed.hostname);
+    if (blockedUrls.has(`${parsed.protocol}//${host}${parsed.pathname}`)) return true;
+    if (blockedHosts.has(host)) return true;
+    for (const bh of blockedHosts) {
+      const cleanBh = normalizeHost(bh);
+      if (cleanBh && (host === cleanBh || host.endsWith(`.${cleanBh}`))) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}

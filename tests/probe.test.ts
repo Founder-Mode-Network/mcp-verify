@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { parseWwwAuthenticate, probeServer, USER_AGENT } from "../src/probe.ts";
-import { isPrivateIp, safeHttpRequest } from "../src/safe-http.ts";
+import { parseWwwAuthenticate, USER_AGENT } from "../packages/core/src/probe-core.ts";
 import type { CorpusServer } from "../packages/core/src/types.ts";
+import { isPrivateIp } from "../packages/core/src/url-policy.ts";
+import { probeServer } from "../src/probe.ts";
+import { safeHttpRequest } from "../src/safe-http.ts";
 
 let mockServer: ReturnType<typeof Bun.serve>;
 let baseUrl = "";

@@ -1,10 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { normalizeCategoryGroup } from "../packages/core/src/categories.ts";
+import { USER_AGENT } from "../packages/core/src/probe-core.ts";
 import type { AuthDeclared, CorpusFile, CorpusServer, TransportType } from "../packages/core/src/types.ts";
-
-const USER_AGENT =
-  "@foundermode/mcp-verify/2.0.0 (+https://foundermode.network/mcp-verified/methodology)";
 
 function slugify(input: string): string {
   return input

@@ -25,12 +25,12 @@ jobs:
           cache: "npm"
           cache-dependency-path: worker/package-lock.json
       - run: bun install --frozen-lockfile
+      - working-directory: worker
+        run: npm ci
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run check:unused
       - run: bun run test
       - run: bun run build-data
-      - working-directory: worker
-        run: npm ci
       - working-directory: worker
         run: npm run check

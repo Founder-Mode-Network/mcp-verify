@@ -7,6 +7,7 @@ import {
   type CommunityServerEntry,
   SCANNER_VERSION,
 } from "../packages/core/src/contract.ts";
+import { median } from "../packages/core/src/probe-core.ts";
 import type {
   BenchmarkReport,
   CorpusFile,
@@ -14,7 +15,7 @@ import type {
   ProbeLocation,
   VerificationResult,
 } from "../packages/core/src/types.ts";
-import { validatePublicUrl } from "../packages/core/src/url-policy.ts";
+import { isUrlBlocked, normalizeHost, validatePublicUrl } from "../packages/core/src/url-policy.ts";
 import { probeServer } from "./probe.ts";
 
 interface CommunityFeedResponse {
@@ -40,15 +41,6 @@ interface CommunitySyncPayload {
   generationId: string;
   generatedAt: string;
   outcomes: OpaqueCommunitySyncOutcome[];
-}
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : Math.round(sorted[mid]);
 }
 
 async function detectProbeLocation(): Promise<ProbeLocation> {
@@ -252,27 +244,6 @@ async function fetchCommunityFeed(
   return data;
 }
 
-function normalizeHostForBlocklist(h: string): string {
-  return h.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
-}
-
-function isBlocked(url: string, blockedUrls: Set<string>, blockedHosts: Set<string>): boolean {
-  if (blockedUrls.has(url)) return true;
-  try {
-    const parsed = new URL(url);
-    const host = normalizeHostForBlocklist(parsed.hostname);
-    if (blockedUrls.has(`${parsed.protocol}//${host}${parsed.pathname}`)) return true;
-    if (blockedHosts.has(host)) return true;
-    for (const bh of blockedHosts) {
-      const cleanBh = normalizeHostForBlocklist(bh);
-      if (cleanBh && (host === cleanBh || host.endsWith(`.${cleanBh}`))) return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
 async function cmdVerify(args: string[]) {
   const corpusPath = join(process.cwd(), "data", "corpus.json");
   const outPath = join(process.cwd(), "data", "results.json");
@@ -311,7 +282,7 @@ async function cmdVerify(args: string[]) {
     communityEntries = feed.servers;
     feedCapacity = feed.capacity;
     for (const u of feed.blockedUrls ?? []) blockedUrls.add(u);
-    for (const h of feed.blockedHosts ?? []) blockedHosts.add(normalizeHostForBlocklist(h));
+    for (const h of feed.blockedHosts ?? []) blockedHosts.add(normalizeHost(h));
     console.log(
       `  Loaded ${communityEntries.length} community candidate(s) and ${
         blockedHosts.size + blockedUrls.size
@@ -324,7 +295,7 @@ async function cmdVerify(args: string[]) {
   const targetServers: CorpusServer[] = [];
 
   for (const srv of corpus.servers) {
-    if (isBlocked(srv.url, blockedUrls, blockedHosts)) {
+    if (isUrlBlocked(srv.url, blockedUrls, blockedHosts)) {
       console.log(`  Skipping opted-out curated server: ${srv.slug}`);
       continue;
     }
@@ -334,7 +305,7 @@ async function cmdVerify(args: string[]) {
   }
 
   for (const entry of communityEntries) {
-    if (isBlocked(entry.canonicalUrl, blockedUrls, blockedHosts)) continue;
+    if (isUrlBlocked(entry.canonicalUrl, blockedUrls, blockedHosts)) continue;
     if (curatedUrls.has(entry.canonicalUrl) || curatedSlugs.has(entry.slug)) continue;
     const check = validatePublicUrl(entry.canonicalUrl, { allowQuery: false });
     if (!check.ok) continue;
@@ -374,7 +345,7 @@ async function cmdVerify(args: string[]) {
       timeoutMs: 8000,
       latencySamples: 3,
       strictPublicPolicy: srv.source === "community",
-      isBlockedDestination: (destUrl) => isBlocked(destUrl, blockedUrls, blockedHosts),
+      isBlockedDestination: (destUrl) => isUrlBlocked(destUrl, blockedUrls, blockedHosts),
     });
     completed++;
     if (completed % 25 === 0 || completed === boundedTargets.length) {
@@ -407,7 +378,7 @@ async function cmdVerify(args: string[]) {
         timeoutMs: 10000,
         latencySamples: 3,
         strictPublicPolicy: srv.source === "community",
-        isBlockedDestination: (destUrl) => isBlocked(destUrl, blockedUrls, blockedHosts),
+        isBlockedDestination: (destUrl) => isUrlBlocked(destUrl, blockedUrls, blockedHosts),
       }),
     );
     let recovered = 0;
@@ -862,8 +833,9 @@ async function main() {
     console.log("Commands:");
     console.log("  bun run verify [--limit=N] [--concurrency=16]");
     console.log("  bun run verify-url <url> [--json] [--allow-local]");
-    console.log("  bun run sync-community");
-    console.log("  bun run summary");
+    console.log("  bun run stage-sync");
+    console.log("  bun run sync-community [--reconcile-live]");
+    console.log("  bun run src/cli.ts summary");
   }
 }
 

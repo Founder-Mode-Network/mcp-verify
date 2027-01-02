@@ -470,7 +470,7 @@ export function computeAdmissionEvidence(params: {
   return "ineligible";
 }
 
-function calcMedian(values: number[]): number | null {
+export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -496,7 +496,7 @@ function buildLatency(samples: number[], initMs: number | null, toolsMs: number 
     sampleCount,
     metricLabel,
     fastestMs: sampleCount > 0 ? Math.min(...clean) : null,
-    medianMs: calcMedian(clean),
+    medianMs: median(clean),
     slowestMs: sampleCount > 0 ? Math.max(...clean) : null,
     initializeMs: initMs !== null ? Math.round(initMs) : null,
     toolsListMs: toolsMs !== null ? Math.round(toolsMs) : null,

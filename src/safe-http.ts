@@ -9,8 +9,6 @@ import type {
 } from "../packages/core/src/types.ts";
 import { isPrivateIp, validatePublicUrl } from "../packages/core/src/url-policy.ts";
 
-export { isPrivateIp };
-
 interface KeepAlivePool {
   httpAgent: http.Agent;
   httpsAgent: https.Agent;
