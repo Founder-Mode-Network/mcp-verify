@@ -26,7 +26,6 @@ import type {
 } from "../../packages/core/src/types.ts";
 import { isFounderModeOwnHost, validatePublicUrl } from "../../packages/core/src/url-policy.ts";
 import {
-	applySyncResults,
 	commitStagedSync,
 	getCommunityFeedForDailyRun,
 	getRemainingDailyChecks,
@@ -67,7 +66,7 @@ export interface WorkerEnv {
 	QUOTA_HMAC_SECRET: string;
 	/** Read-only token for Job 1 (`GET /internal/community`, `GET /internal/bench`) */
 	COMMUNITY_READ_TOKEN: string;
-	/** Write-only token for Job 2 (`POST /internal/sync-results`) */
+	/** Write-only token for Job 2 (`POST /internal/commit-sync`) */
 	COMMUNITY_SYNC_TOKEN: string;
 }
 
@@ -568,18 +567,6 @@ export async function handleWorkerRequest(
 			return jsonResponse({ ok: true, ...result }, 200, internalHeaders);
 		}
 
-		if (req.method === "POST" && path === "/internal/sync-results") {
-			if (!verifyBearerToken(req, env.COMMUNITY_SYNC_TOKEN)) {
-				return jsonResponse({ ok: false, error: "Unauthorized" }, 401, internalHeaders);
-			}
-			const payload = parseSyncResultsPayload(await readBoundedJson(req, 512_000));
-			if (!payload) {
-				return jsonResponse({ ok: false, error: "Invalid sync payload" }, 400, internalHeaders);
-			}
-			const result = await applySyncResults(env.DB, payload, now);
-			return jsonResponse({ ok: true, ...result }, 200, internalHeaders);
-		}
-
 		if (req.method === "GET" && path === "/internal/bench") {
 			if (!verifyBearerToken(req, env.COMMUNITY_READ_TOKEN)) {
 				return jsonResponse({ ok: false, error: "Unauthorized" }, 401, internalHeaders);
@@ -1050,6 +1037,7 @@ export async function handleWorkerRequest(
 	return jsonResponse({ ok: false, code: "invalid_url", message: "Not found." }, 404, corsHeaders);
 }
 
+/** @public Cloudflare Worker entrypoint */
 export default {
 	async fetch(request: Request, env: WorkerEnv): Promise<Response> {
 		try {

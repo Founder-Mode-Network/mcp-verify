@@ -9,6 +9,7 @@ import {
   type D1DatabaseLike,
   type D1PreparedLike,
   type D1RunResult,
+  parseSyncResultsPayload,
   purgeExpiredQuotaCounters,
   reserveCheckQuota,
   stageSyncBatch,
@@ -473,16 +474,47 @@ describe("verify.foundermode.network Worker security, atomicity & contract", () 
     const mockFetch = makeMockFetch();
     const now = new Date("2026-12-29T12:00:00.000Z");
 
-    // Read token CANNOT call /internal/sync-results
+    // Read token CANNOT call /internal/commit-sync
     const badSync = await handleWorkerRequest(
-      new Request("https://verify.foundermode.network/internal/sync-results", {
+      new Request("https://verify.foundermode.network/internal/commit-sync", {
         method: "POST",
         headers: { Authorization: `Bearer ${env.COMMUNITY_READ_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ generationId: "g1", generatedAt: now.toISOString(), outcomes: [] }),
+        body: JSON.stringify({ generationId: "g1", generatedAt: now.toISOString(), publishedSlugs: [] }),
       }),
       env,
     );
     expect(badSync.status).toBe(401);
+
+    // Legacy /internal/sync-results route is removed
+    const removedSync = await handleWorkerRequest(
+      new Request("https://verify.foundermode.network/internal/sync-results", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.COMMUNITY_SYNC_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ generationId: "g1", generatedAt: now.toISOString(), outcomes: [] }),
+      }),
+      env,
+    );
+    expect(removedSync.status).toBe(404);
+
+    // parseSyncResultsPayload never returns an empty or invalid generatedAt
+    expect(parseSyncResultsPayload({ generationId: "g1", outcomes: [] })).toBeNull();
+    expect(parseSyncResultsPayload({ generationId: "g1", generatedAt: "", outcomes: [] })).toBeNull();
+    expect(parseSyncResultsPayload({ generationId: "g1", generatedAt: "not-a-date", outcomes: [] })).toBeNull();
+    expect(
+      parseSyncResultsPayload(
+        { generationId: "g1", generatedAt: "not-a-date", outcomes: [] },
+        { fallbackGeneratedAt: now.toISOString() },
+      ),
+    ).toBeNull();
+    const badStage = await handleWorkerRequest(
+      new Request("https://verify.foundermode.network/internal/stage-sync", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.COMMUNITY_READ_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ generationId: "g_bad_ts", generatedAt: "not-a-date", outcomes: [] }),
+      }),
+      env,
+    );
+    expect(badStage.status).toBe(400);
 
     // Sync token CANNOT call /internal/community
     const badRead = await handleWorkerRequest(

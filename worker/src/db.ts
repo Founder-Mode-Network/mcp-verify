@@ -1315,16 +1315,23 @@ export function parseSyncResultsPayload(
 	if (typeof generationId !== "string" || !generationId || !Array.isArray(outcomesRaw)) {
 		return null;
 	}
+	if (generatedAt !== undefined && typeof generatedAt !== "string") {
+		return null;
+	}
+	const rawTs =
+		typeof generatedAt === "string" && generatedAt.trim()
+			? generatedAt.trim()
+			: options.fallbackGeneratedAt;
+	if (!rawTs || !Number.isFinite(new Date(rawTs).getTime())) {
+		return null;
+	}
 	const publishedSlugsRaw = "publishedSlugs" in raw ? raw.publishedSlugs : undefined;
 	const publishedSlugs = Array.isArray(publishedSlugsRaw)
 		? publishedSlugsRaw.filter((s): s is string => typeof s === "string")
 		: undefined;
 	return {
 		generationId,
-		generatedAt:
-			typeof generatedAt === "string" && generatedAt
-				? generatedAt
-				: (options.fallbackGeneratedAt ?? ""),
+		generatedAt: rawTs,
 		outcomes: parseSyncOutcomes(outcomesRaw),
 		...(publishedSlugs ? { publishedSlugs } : null),
 	};
