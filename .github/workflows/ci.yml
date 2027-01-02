@@ -19,7 +19,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.5.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: worker/package-lock.json
       - run: bun install --frozen-lockfile
+      - working-directory: worker
+        run: npm ci
       - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run check:unused
       - run: bun run test
       - run: bun run build-data
+      - working-directory: worker
+        run: npm run check

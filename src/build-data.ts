@@ -8,39 +8,11 @@ import {
   placeLabel,
   rankRows,
 } from "../packages/core/src/model.ts";
+import { median } from "../packages/core/src/probe-core.ts";
 import type { BenchmarkReport, CorpusFile, CorpusServer } from "../packages/core/src/types.ts";
+import { isUrlBlocked, normalizeHost } from "../packages/core/src/url-policy.ts";
 
 const SITE_URL = "https://foundermode.network/mcp-verified";
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : Math.round(sorted[mid]);
-}
-
-function normalizeHost(h: string): string {
-  return h.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
-}
-
-function isUrlBlocked(url: string, blockedUrls: Set<string>, blockedHosts: Set<string>): boolean {
-  if (blockedUrls.has(url)) return true;
-  try {
-    const parsed = new URL(url);
-    const host = normalizeHost(parsed.hostname);
-    if (blockedUrls.has(`${parsed.protocol}//${host}${parsed.pathname}`)) return true;
-    if (blockedHosts.has(host)) return true;
-    for (const bh of blockedHosts) {
-      const cleanBh = normalizeHost(bh);
-      if (cleanBh && (host === cleanBh || host.endsWith(`.${cleanBh}`))) return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
 
 async function fetchLatestBlocklist(): Promise<{
   blockedUrls: Set<string>;

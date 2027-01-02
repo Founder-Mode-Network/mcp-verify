@@ -1,0 +1,32 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "includeEntryExports": true,
+  "include": [
+    "nsExports",
+    "nsTypes"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/cli.ts!",
+        "src/curate.ts!",
+        "src/build-data.ts!",
+        "tests/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "packages/core/src/**/*.ts",
+        "tests/**/*.ts"
+      ]
+    },
+    "worker": {
+      "entry": [
+        "src/index.ts!"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "*.ts"
+      ]
+    }
+  }
+}

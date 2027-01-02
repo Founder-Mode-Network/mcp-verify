@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { emptyToolsAudit } from "../src/analyzer.ts";
-import { computeScore, gradeFromScore } from "../src/scoring.ts";
-import type { LatencyMetrics, OAuthAudit, SecurityHeadersAudit } from "../src/types.ts";
+import { emptyToolsAudit } from "../packages/core/src/analyzer.ts";
+import { computeScore, gradeFromScore } from "../packages/core/src/scoring.ts";
+import type { LatencyMetrics, OAuthAudit, SecurityHeadersAudit } from "../packages/core/src/types.ts";
 
 const fastLatency: LatencyMetrics = {
   samplesMs: [72, 85, 110],

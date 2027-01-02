@@ -28,15 +28,15 @@ import { validatePublicUrl } from "./url-policy.ts";
 
 export const USER_AGENT = `@foundermode/mcp-verify/${SCANNER_VERSION} (+https://foundermode.network/mcp-verified/methodology)`;
 
-export const LATEST_STATELESS_VERSION = "2026-07-28";
-export const STATEFUL_VERSION_LADDER = [
+const LATEST_STATELESS_VERSION = "2026-07-28";
+const STATEFUL_VERSION_LADDER = [
   "2025-11-25",
   "2025-06-18",
   "2025-03-26",
   "2024-11-05",
 ] as const;
 
-export class BudgetExhaustedError extends Error {
+class BudgetExhaustedError extends Error {
   constructor(
     readonly partialCode: PartialCode,
     message: string,
@@ -470,7 +470,7 @@ export function computeAdmissionEvidence(params: {
   return "ineligible";
 }
 
-function calcMedian(values: number[]): number | null {
+export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -496,7 +496,7 @@ function buildLatency(samples: number[], initMs: number | null, toolsMs: number 
     sampleCount,
     metricLabel,
     fastestMs: sampleCount > 0 ? Math.min(...clean) : null,
-    medianMs: calcMedian(clean),
+    medianMs: median(clean),
     slowestMs: sampleCount > 0 ? Math.max(...clean) : null,
     initializeMs: initMs !== null ? Math.round(initMs) : null,
     toolsListMs: toolsMs !== null ? Math.round(toolsMs) : null,

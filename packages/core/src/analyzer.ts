@@ -7,16 +7,16 @@ import type {
   ToolsAudit,
 } from "./types.ts";
 
-export const OWASP_AGENTIC_REF =
+const OWASP_AGENTIC_REF =
   "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/";
-export const MCP_AUTH_SPEC_REF =
+const MCP_AUTH_SPEC_REF =
   "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization";
-export const MCP_SPEC_REF =
+const MCP_SPEC_REF =
   "https://modelcontextprotocol.io/specification/2026-07-28";
 
 const TEXT_ENCODER = new TextEncoder();
 
-export function utf8ByteLength(text: string): number {
+function utf8ByteLength(text: string): number {
   return TEXT_ENCODER.encode(text).byteLength;
 }
 
@@ -26,6 +26,7 @@ export function utf8ByteLength(text: string): number {
  */
 export function sanitizePlainText(raw: string, maxLen = 200): string {
   return raw
+    // oxlint-disable-next-line no-control-regex -- intentionally strips ASCII/C1 control chars from untrusted text
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF<>]/g, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -157,7 +158,7 @@ export function classifyBloatTier(
   return "bloated";
 }
 
-export function extractModelFacingTool(tool: McpToolDefinition): Record<string, unknown> {
+function extractModelFacingTool(tool: McpToolDefinition): Record<string, unknown> {
   const out: Record<string, unknown> = { name: tool.name };
   if (tool.title) out.title = tool.title;
   if (tool.description) out.description = tool.description;
@@ -342,7 +343,7 @@ export function analyzeTools(
   const vagueTools: string[] = [];
   const writeTools: string[] = [];
 
-  const toolSummaries: ToolAuditSummary[] = new Array(toolCount);
+  const toolSummaries: ToolAuditSummary[] = [];
 
   for (let i = 0; i < toolCount; i++) {
     const tool = rawTools[i];
@@ -426,7 +427,7 @@ export function analyzeTools(
       writeTools.push(safeName);
     }
 
-    toolSummaries[i] = {
+    toolSummaries.push({
       name: safeName,
       descriptionLength: desc.length,
       modelSchemaBytes: mBytes,
@@ -446,7 +447,7 @@ export function analyzeTools(
       readOnlyHint: ann?.readOnlyHint,
       destructiveHint: ann?.destructiveHint,
       riskFlags,
-    };
+    });
   }
 
   const modelTokensPerTool = toolCount > 0 ? Math.round(estimatedModelTokens / toolCount) : 0;
