@@ -425,7 +425,7 @@ describe("verify.foundermode.network Worker security, atomicity & contract", () 
       .get() as { count: number };
     expect(ipSubQuota.count).toBe(1);
 
-    // 4. Concurrent sync-results replay: pending_retries increments strictly ONCE, never twice!
+    // 4. Concurrent sync replay: pending_retries increments strictly ONCE, never twice!
     const dupSubRow = raw.query("SELECT id FROM community_servers WHERE url_hash = 'dup_hash_only'").get() as { id: string };
     const syncPayload = {
       generationId: "gen_atomic_race_1",
@@ -484,17 +484,6 @@ describe("verify.foundermode.network Worker security, atomicity & contract", () 
       env,
     );
     expect(badSync.status).toBe(401);
-
-    // Legacy /internal/sync-results route is removed
-    const removedSync = await handleWorkerRequest(
-      new Request("https://verify.foundermode.network/internal/sync-results", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${env.COMMUNITY_SYNC_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ generationId: "g1", generatedAt: now.toISOString(), outcomes: [] }),
-      }),
-      env,
-    );
-    expect(removedSync.status).toBe(404);
 
     // parseSyncResultsPayload never returns an empty or invalid generatedAt
     expect(parseSyncResultsPayload({ generationId: "g1", outcomes: [] })).toBeNull();

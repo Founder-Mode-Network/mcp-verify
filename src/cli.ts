@@ -627,12 +627,9 @@ async function cmdSyncCommunity(args: string[]) {
   const pagesUrl = pagesUrlArg
     ? pagesUrlArg.slice("--pages-url=".length)
     : process.env.PAGES_INDEX_URL || "https://mcp-verified.pages.dev/data/index.json";
-  const rawSyncUrl = syncUrlArg
+  const commitUrl = syncUrlArg
     ? syncUrlArg.slice("--sync-url=".length)
     : process.env.COMMUNITY_SYNC_URL || "";
-  const commitUrl = rawSyncUrl
-    ? rawSyncUrl.replace(/\/internal\/sync-results\/?$/, "/internal/commit-sync")
-    : "";
   const syncToken = process.env.COMMUNITY_SYNC_TOKEN || "";
   const requireSync = process.env.REQUIRE_COMMUNITY_SYNC === "1";
 
