@@ -556,4 +556,54 @@ describe("verify.foundermode.network Worker security, atomicity & contract", () 
     expect(subRes.status).toBe(201);
     expect(((await subRes.json()) as SubmitResponse).status).toBe("pending");
   });
+
+  test("enforces per-IP and global daily community submission caps via real SQL", async () => {
+    const { db, raw } = createSqliteD1();
+    const now = new Date("2026-12-29T12:00:00.000Z");
+
+    const submit = (n: number, ipKey: string, globalSubmitCap: number, ipSubmitCap: number) =>
+      submitCommunityServer(db, {
+        now,
+        canonicalUrl: `https://mcp.cap${n}.example/mcp`,
+        urlHash: `cap_hash_${n}`,
+        hostname: `mcp.cap${n}.example`,
+        path: "/mcp",
+        registrableDomain: `cap${n}.example`,
+        sharedProviderSuffix: null,
+        evidenceTier: "handshake_verified",
+        ipKey,
+        globalSubmitCap,
+        ipSubmitCap,
+      });
+
+    // Per-IP cap = 2, global cap = 3: first 2 from ip_a succeed, 3rd from ip_a is rate_limited
+    const r1 = await submit(1, "ip_a", 3, 2);
+    const r2 = await submit(2, "ip_a", 3, 2);
+    const r3 = await submit(3, "ip_a", 3, 2);
+    expect(r1).toMatchObject({ ok: true, created: true, status: "pending" });
+    expect(r2).toMatchObject({ ok: true, created: true, status: "pending" });
+    expect(r3).toMatchObject({ ok: false, code: "rate_limited" });
+    expect(!r3.ok ? r3.retryAfterSec : 0).toBeGreaterThan(0);
+
+    // Different IP (ip_b) can still consume the 3rd global slot
+    const r4 = await submit(4, "ip_b", 3, 2);
+    expect(r4).toMatchObject({ ok: true, created: true, status: "pending" });
+
+    // 4th total submission from a fresh IP hits daily_admission_cap_reached
+    const r5 = await submit(5, "ip_c", 3, 2);
+    expect(r5).toMatchObject({ ok: false, code: "daily_admission_cap_reached" });
+    expect(!r5.ok ? r5.retryAfterSec : 0).toBeGreaterThan(0);
+
+    // Verify denied calls did not insert rows or increment counters
+    const totalRows = raw.query("SELECT COUNT(*) AS c FROM community_servers").get() as { c: number };
+    expect(totalRows.c).toBe(3);
+    const globalCounter = raw
+      .query("SELECT count FROM quota_counters WHERE quota_key = 'global:submit:2026-12-29'")
+      .get() as { count: number };
+    expect(globalCounter.count).toBe(3);
+    const ipACounter = raw
+      .query("SELECT count FROM quota_counters WHERE quota_key = 'ip:submit:2026-12-29:ip_a'")
+      .get() as { count: number };
+    expect(ipACounter.count).toBe(2);
+  });
 });
