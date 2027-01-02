@@ -1,6 +1,6 @@
 import type { CheckErrorCode } from "./contract.ts";
 
-export const MAX_URL_LENGTH = 512;
+const MAX_URL_LENGTH = 512;
 
 export type PublicUrlValidation =
   | {
@@ -46,7 +46,7 @@ const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const IPV6_CHARS_RE = /^[0-9a-f:.]+$/i;
 const INTEGER_OR_OCTAL_OR_HEX_IP_RE = /^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+)){0,3}$/i;
 
-export function isIpLiteral(rawHost: string): boolean {
+function isIpLiteral(rawHost: string): boolean {
   const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!host) return false;
   if (host.includes(":")) return true; // IPv6 literal
@@ -112,7 +112,7 @@ export function isPrivateIp(rawIp: string): boolean {
 
 const LOCAL_HOST_RE = /(^|\.)(localhost|local|internal|arpa|home\.arpa|localdomain|intranet|corp|lan)$/i;
 
-export function isLocalOrPrivateHost(hostname: string): boolean {
+function isLocalOrPrivateHost(hostname: string): boolean {
   const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!h) return true;
   if (LOCAL_HOST_RE.test(h)) return true;
@@ -159,6 +159,7 @@ export function validatePublicUrl(
   if (!s) {
     return { ok: false, code: "invalid_url", message: "URL is required." };
   }
+  // oxlint-disable-next-line no-control-regex -- intentionally rejects ASCII control chars in URLs
   if (/[\s\u0000-\u001F\u007F]/.test(s)) {
     return { ok: false, code: "invalid_url", message: "URL contains whitespace or control characters." };
   }

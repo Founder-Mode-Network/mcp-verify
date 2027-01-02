@@ -1,4 +1,4 @@
-export const CATEGORY_GROUPS = [
+const CATEGORY_GROUPS = [
   "AI & Agents",
   "Cloud & DevOps",
   "CRM & Marketing",

@@ -28,15 +28,15 @@ import { validatePublicUrl } from "./url-policy.ts";
 
 export const USER_AGENT = `@foundermode/mcp-verify/${SCANNER_VERSION} (+https://foundermode.network/mcp-verified/methodology)`;
 
-export const LATEST_STATELESS_VERSION = "2026-07-28";
-export const STATEFUL_VERSION_LADDER = [
+const LATEST_STATELESS_VERSION = "2026-07-28";
+const STATEFUL_VERSION_LADDER = [
   "2025-11-25",
   "2025-06-18",
   "2025-03-26",
   "2024-11-05",
 ] as const;
 
-export class BudgetExhaustedError extends Error {
+class BudgetExhaustedError extends Error {
   constructor(
     readonly partialCode: PartialCode,
     message: string,

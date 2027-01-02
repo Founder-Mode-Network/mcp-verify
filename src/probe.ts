@@ -1,15 +1,13 @@
 import {
   DAILY_NODE_BUDGET,
-  LATEST_STATELESS_VERSION,
   parseWwwAuthenticate,
   probeServerCore,
-  STATEFUL_VERSION_LADDER,
   USER_AGENT,
 } from "../packages/core/src/probe-core.ts";
 import type { CorpusServer, VerificationResult } from "../packages/core/src/types.ts";
 import { createNodeHttpTransport } from "./safe-http.ts";
 
-export { LATEST_STATELESS_VERSION, parseWwwAuthenticate, STATEFUL_VERSION_LADDER, USER_AGENT };
+export { parseWwwAuthenticate, USER_AGENT };
 
 export interface ProbeOptions {
   timeoutMs?: number;

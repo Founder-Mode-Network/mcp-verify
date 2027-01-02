@@ -268,7 +268,7 @@ export interface ServerDetailFile {
   toolsTable: Array<[string, number, number, number, string, string[]]>;
 }
 
-export type CommunityServerStatus = "pending" | "active" | "suspended" | "rejected" | "blocked";
+type CommunityServerStatus = "pending" | "active" | "suspended" | "rejected" | "blocked";
 
 export interface CommunityServerEntry {
   id: string;

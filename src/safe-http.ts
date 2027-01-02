@@ -11,13 +11,13 @@ import { isPrivateIp, validatePublicUrl } from "../packages/core/src/url-policy.
 
 export { isPrivateIp };
 
-export interface KeepAlivePool {
+interface KeepAlivePool {
   httpAgent: http.Agent;
   httpsAgent: https.Agent;
   destroy(): void;
 }
 
-export function createKeepAlivePool(): KeepAlivePool {
+function createKeepAlivePool(): KeepAlivePool {
   const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 4 });
   const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4 });
   return {
@@ -39,7 +39,7 @@ export interface SafeHttpRequestOptions extends HttpTransportRequestOptions {
 
 export type SafeHttpResponse = HttpTransportResponse;
 
-export async function resolveAndValidateHost(
+async function resolveAndValidateHost(
   urlStr: string,
   allowLocal: boolean,
   strictPublicPolicy = false,
@@ -373,7 +373,7 @@ export async function safeHttpRequest(
   let currentUrl = initialUrl;
   let method = options.method;
   let body = options.body;
-  let headers = { ...(options.headers ?? {}) };
+  let headers = { ...options.headers };
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const remainingMs = deadline - Date.now();

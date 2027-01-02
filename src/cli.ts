@@ -183,7 +183,7 @@ async function runPool<T, R>(
   concurrency: number,
   worker: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
-  const results: R[] = new Array(items.length);
+  const results: R[] = [];
   let cursor = 0;
   const hostLocks = new Map<string, Promise<void>>();
 
@@ -374,7 +374,7 @@ async function cmdVerify(args: string[]) {
       timeoutMs: 8000,
       latencySamples: 3,
       strictPublicPolicy: srv.source === "community",
-      isBlockedDestination: (destUrl, destHost) => isBlocked(destUrl, blockedUrls, blockedHosts),
+      isBlockedDestination: (destUrl) => isBlocked(destUrl, blockedUrls, blockedHosts),
     });
     completed++;
     if (completed % 25 === 0 || completed === boundedTargets.length) {
@@ -407,7 +407,7 @@ async function cmdVerify(args: string[]) {
         timeoutMs: 10000,
         latencySamples: 3,
         strictPublicPolicy: srv.source === "community",
-        isBlockedDestination: (destUrl, destHost) => isBlocked(destUrl, blockedUrls, blockedHosts),
+        isBlockedDestination: (destUrl) => isBlocked(destUrl, blockedUrls, blockedHosts),
       }),
     );
     let recovered = 0;

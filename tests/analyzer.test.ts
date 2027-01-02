@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { analyzeEndpointSecurity, analyzeTools, classifyBloatTier, estimateTokens } from "../src/analyzer.ts";
-import type { McpToolDefinition, OAuthAudit, SecurityHeadersAudit } from "../src/types.ts";
+import {
+  analyzeEndpointSecurity,
+  analyzeTools,
+  classifyBloatTier,
+  estimateTokens,
+} from "../packages/core/src/analyzer.ts";
+import type { McpToolDefinition, OAuthAudit, SecurityHeadersAudit } from "../packages/core/src/types.ts";
 
 describe("analyzer: calibrated token estimation & dual model/full schema split", () => {
   test("estimateTokens calibrates near ~3.6-4.2 chars/token on JSON schemas", () => {

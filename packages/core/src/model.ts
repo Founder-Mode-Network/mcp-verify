@@ -19,7 +19,7 @@ import type {
   VerificationResult,
 } from "./types.ts";
 
-export const GROUPS = [
+const GROUPS = [
   ["ai", "AI and agents", "AI & Agents"],
   ["work", "Productivity", "Productivity & Collab"],
   ["docs", "Docs and search", "Docs, Search & RAG"],
@@ -34,7 +34,7 @@ export const GROUPS = [
   ["other", "Other", "Other & Vertical"],
 ] as const;
 
-export const FOUND = {
+const FOUND = {
   text: ["FM-01", "Hidden orders", false],
   http: ["FM-08", "No HTTPS", false],
   mark: ["FM-02", "Unmarked delete", false],
@@ -48,7 +48,7 @@ export const FOUND = {
   hsts: ["FM-08", "Missing header", true],
 } as const;
 
-export type FoundKey = keyof typeof FOUND;
+type FoundKey = keyof typeof FOUND;
 const KEYS = Object.keys(FOUND) as FoundKey[];
 const COST: Record<SecurityFinding["severity"], number> = {
   critical: 10,
@@ -66,12 +66,12 @@ export function placeLabel(loc?: ProbeLocation | null): string {
   return loc.label || "one place";
 }
 
-export function groupOf(r: Pick<VerificationResult, "categoryGroup">): string {
+function groupOf(r: Pick<VerificationResult, "categoryGroup">): string {
   const match = GROUPS.find((g) => g[2] === r.categoryGroup);
   return (match ?? GROUPS[GROUPS.length - 1])[0];
 }
 
-export function findingKind(f: SecurityFinding): FoundKey {
+function findingKind(f: SecurityFinding): FoundKey {
   const n = f.ruleId.slice(-2);
   if (n === "08") {
     if (/HTTP Transport/.test(f.title)) return "http";
@@ -98,7 +98,7 @@ export function findingKind(f: SecurityFinding): FoundKey {
   }
 }
 
-export function foundItems(r: VerificationResult): Array<{
+function foundItems(r: VerificationResult): Array<{
   k: FoundKey;
   pts: number;
   tools: string[];
@@ -177,7 +177,7 @@ function safeDisplayUrl(u: string | null | undefined): string {
   return sanitizePlainText(stripped, 120);
 }
 
-export function silentOAuth(r: VerificationResult): "" | "prm" | "asm" {
+function silentOAuth(r: VerificationResult): "" | "prm" | "asm" {
   const o = r.oauth;
   if (uiState(r) !== "no") return "";
   if (o.prmFromHeaderReachable === false && deadStatus(o) === "ERR") return "prm";
@@ -185,7 +185,7 @@ export function silentOAuth(r: VerificationResult): "" | "prm" | "asm" {
   return "";
 }
 
-export function buildNote(r: VerificationResult): [string, string] | null {
+function buildNote(r: VerificationResult): [string, string] | null {
   if (r.completeness === "partial") {
     return [
       "Partial live check.",
@@ -775,7 +775,7 @@ export function buildBill(r: VerificationResult, live = false): BillItem[] {
     });
 }
 
-export function buildWhy(r: VerificationResult, live = false): DownReason {
+function buildWhy(r: VerificationResult, live = false): DownReason {
   const h = hostOf(r.url);
   const e = r.error || "";
   const s = r.httpStatus;
@@ -853,7 +853,7 @@ export function buildWhy(r: VerificationResult, live = false): DownReason {
   };
 }
 
-export function buildSteps(r: VerificationResult): SignInStep[] {
+function buildSteps(r: VerificationResult): SignInStep[] {
   const o = r.oauth;
   if (!o.required) return [];
   const L = safeDisplayUrl(o.wwwAuthenticate?.resourceMetadataUrl);
@@ -975,7 +975,7 @@ const PART_LABELS: Record<string, string> = {
   reachability: "Answers",
 };
 
-export function buildParts(r: VerificationResult): ScorePart[] {
+function buildParts(r: VerificationResult): ScorePart[] {
   const st = uiState(r);
   if (!SCORED_STATES.includes(st)) return [];
   const T = r.tools;
@@ -1043,7 +1043,7 @@ export function buildParts(r: VerificationResult): ScorePart[] {
   });
 }
 
-export function buildUiFindings(r: VerificationResult): UiFinding[] {
+function buildUiFindings(r: VerificationResult): UiFinding[] {
   return foundItems(r).map((f) => ({
     ruleId: FOUND[f.k][0],
     key: f.k,
